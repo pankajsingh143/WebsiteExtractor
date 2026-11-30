@@ -202,3 +202,83 @@ def test_api_provider_captures_http_error_body(monkeypatch):
         provider.enrich(request)
 
     assert "Invalid request parameter" in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "api_url, expected_provider",
+    [
+        ("http://localhost:11434/v1/chat/completions", "ollama"),
+        ("http://127.0.0.1:11434/v1/chat/completions", "ollama"),
+        ("https://openrouter.ai/api/v1/chat/completions", "openrouter"),
+        ("https://llm.example.com/v1/chat/completions", "api"),
+    ],
+)
+def test_detect_provider(api_url, expected_provider):
+    provider = APIProvider(
+        api_url=api_url,
+        model="test-model",
+    )
+
+    assert provider.provider_name == expected_provider
+
+
+def test_openrouter_disables_reasoning(monkeypatch):
+    captured = {}
+
+    class MockOpener:
+        def open(self, http_request, timeout):
+            captured["payload"] = json.loads(http_request.data.decode("utf-8"))
+            return MockResponse(
+                {"choices": [{"message": {"content": '{"contactRoles": []}'}}]}
+            )
+
+    monkeypatch.setattr(
+        "src.providers.api_provider.build_opener",
+        lambda *args: MockOpener(),
+    )
+
+    provider = APIProvider(
+        api_url="https://openrouter.ai/api/v1/chat/completions",
+        model="test-model",
+    )
+
+    provider.enrich(
+        EnrichmentRequest(
+            website_url="https://example.com",
+            extracted_emails=[],
+        )
+    )
+
+    assert captured["payload"]["reasoning"] == {"enabled": False}
+    assert "reasoning_effort" not in captured["payload"]
+
+
+def test_ollama_disables_reasoning(monkeypatch):
+    captured = {}
+
+    class MockOpener:
+        def open(self, http_request, timeout):
+            captured["payload"] = json.loads(http_request.data.decode("utf-8"))
+            return MockResponse(
+                {"choices": [{"message": {"content": '{"contactRoles": []}'}}]}
+            )
+
+    monkeypatch.setattr(
+        "src.providers.api_provider.build_opener",
+        lambda *args: MockOpener(),
+    )
+
+    provider = APIProvider(
+        api_url="http://localhost:11434/v1/chat/completions",
+        model="test-model",
+    )
+
+    provider.enrich(
+        EnrichmentRequest(
+            website_url="https://example.com",
+            extracted_emails=[],
+        )
+    )
+
+    assert captured["payload"]["reasoning_effort"] == "none"
+    assert "reasoning" not in captured["payload"]

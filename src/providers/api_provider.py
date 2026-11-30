@@ -1,7 +1,7 @@
 """Generic OpenAI-compatible API implementation of the enrichment provider."""
 
 import json
-from urllib.request import Request, HTTPRedirectHandler, build_opener, urlopen
+from urllib.request import Request, HTTPRedirectHandler, build_opener
 from urllib.parse import urlparse
 from urllib.error import HTTPError
 
@@ -22,9 +22,11 @@ class APIProvider(EnrichmentProvider):
         model: str,
         api_key: str | None = None,
         timeout: float = 60.0,
+        detected_provider: str | None = None,
     ):
         self.api_url = api_url.strip()
         self.api_key = api_key
+
         parsed_url = urlparse(self.api_url)
 
         if parsed_url.scheme not in {"http", "https"}:
@@ -35,12 +37,40 @@ class APIProvider(EnrichmentProvider):
 
         if parsed_url.username or parsed_url.password:
             raise ValueError("API URL must not contain embedded credentials.")
-            self.api_key = api_key
+
         self.model = model
         self.timeout = timeout
 
+        # Auto-detect unless explicitly overridden.
+        requested_provider = (detected_provider or "auto").strip().lower()
+
+        if requested_provider == "auto":
+            self.detected_provider = self.detect_provider(self.api_url)
+        elif requested_provider in {"ollama", "openrouter", "api"}:
+            self.detected_provider = requested_provider
+        else:
+            raise ValueError(f"Unsupported LLM provider: {requested_provider}")
+
     @property
     def provider_name(self) -> str:
+        return self.detected_provider
+
+    @staticmethod
+    def detect_provider(api_url: str) -> str:
+        parsed = urlparse(api_url.strip())
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+
+        if hostname == "openrouter.ai" or hostname.endswith(".openrouter.ai"):
+            return "openrouter"
+
+        try:
+            port = parsed.port
+        except ValueError:
+            port = None
+
+        if port == 11434:
+            return "ollama"
+
         return "api"
 
     def enrich(self, request: EnrichmentRequest) -> EnrichmentResult:
@@ -53,32 +83,37 @@ class APIProvider(EnrichmentProvider):
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
-        payload = json.dumps(
-            {
-                "model": self.model,
-                "temperature": 0,
-                "max_tokens": 512,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "You classify contact email roles. "
-                            "Use only the supplied website URL and email addresses. "
-                            "Never browse or use external knowledge. "
-                            "Preserve every supplied email exactly and return exactly "
-                            "one classification per supplied email. "
-                            "Return valid JSON only."
-                        ),
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-            }
-        ).encode("utf-8")
+        payload = {
+            "model": self.model,
+            "temperature": 0,
+            "max_tokens": 512,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You classify contact email roles. "
+                        "Use only the supplied website URL and email addresses. "
+                        "Never browse or use external knowledge. "
+                        "Preserve every supplied email exactly and return exactly "
+                        "one classification per supplied email. "
+                        "Return valid JSON only."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+        }
+
+        # Disable unnecessary reasoning using provider-specific parameters.
+        if self.detected_provider == "ollama":
+            payload["reasoning_effort"] = "none"
+
+        elif self.detected_provider == "openrouter":
+            payload["reasoning"] = {"enabled": False}
 
         http_request = Request(
             self.api_url,
-            data=payload,
+            data=json.dumps(payload).encode("utf-8"),
             headers=headers,
             method="POST",
         )
