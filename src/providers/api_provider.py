@@ -109,7 +109,9 @@ class APIProvider(EnrichmentProvider):
             payload["reasoning_effort"] = "none"
 
         elif self.detected_provider == "openrouter":
-            payload["reasoning"] = {"enabled": False}
+            # Nemotron free requires reasoning to remain enabled.
+            # Its free endpoint does not support response_format.
+            payload.pop("response_format", None)
 
         http_request = Request(
             self.api_url,
