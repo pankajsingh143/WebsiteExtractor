@@ -1,4 +1,3 @@
-
 """Generic OpenAI-compatible API implementation of the enrichment provider."""
 
 import json
@@ -7,7 +6,6 @@ from urllib.parse import urlparse
 from urllib.error import HTTPError
 
 from .base import EnrichmentProvider, EnrichmentRequest, EnrichmentResult
-
 
 
 class NoRedirectHandler(HTTPRedirectHandler):
@@ -61,7 +59,6 @@ class APIProvider(EnrichmentProvider):
                 "temperature": 0,
                 "max_tokens": 512,
                 "response_format": {"type": "json_object"},
-                "reasoning_effort": "none",
                 "messages": [
                     {
                         "role": "system",
@@ -72,7 +69,6 @@ class APIProvider(EnrichmentProvider):
                             "Preserve every supplied email exactly and return exactly "
                             "one classification per supplied email. "
                             "Return valid JSON only."
-
                         ),
                     },
                     {"role": "user", "content": prompt},
@@ -95,7 +91,12 @@ class APIProvider(EnrichmentProvider):
         except HTTPError as exc:
             if exc.code in {301, 302, 303, 307, 308}:
                 raise ValueError("API endpoint redirects are not allowed.") from exc
-            raise
+
+            error_body = exc.read().decode("utf-8", errors="replace")
+
+            raise RuntimeError(
+                f"LLM API returned HTTP {exc.code}: {error_body[:1000]}"
+            ) from exc
 
         content = api_result["choices"][0]["message"]["content"]
         data = json.loads(content)
@@ -146,6 +147,7 @@ class APIProvider(EnrichmentProvider):
     Input:
     {json.dumps(supplied_data, ensure_ascii=False)}
     """
+
 
 # Temporary compatibility alias.
 # Removed when the enrichment orchestrator is migrated to APIProvider.

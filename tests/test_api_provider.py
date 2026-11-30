@@ -1,4 +1,3 @@
-
 import json
 import pytest
 
@@ -6,6 +5,7 @@ import pytest
 from urllib.error import HTTPError
 from src.providers.api_provider import APIProvider
 from src.providers.base import EnrichmentRequest
+from io import BytesIO
 
 
 class MockResponse:
@@ -52,7 +52,6 @@ def test_api_provider_sends_config_and_parses_response(monkeypatch):
         def open(self, http_request, timeout):
             return mock_urlopen(http_request, timeout)
 
-
     def mock_build_opener(*handlers):
         return MockOpener()
 
@@ -82,12 +81,11 @@ def test_api_provider_sends_config_and_parses_response(monkeypatch):
     assert captured["payload"]["temperature"] == 0
     assert captured["payload"]["response_format"] == {"type": "json_object"}
 
-    assert result.contact_roles == [
-        {"email": "info@example.com", "role": "general"}
-    ]
+    assert result.contact_roles == [{"email": "info@example.com", "role": "general"}]
     assert result.business_name is None
     assert result.services == []
     assert result.evidence == {}
+    assert "reasoning_effort" not in captured["payload"]
 
 
 def test_api_provider_works_without_api_key(monkeypatch):
@@ -114,7 +112,6 @@ def test_api_provider_works_without_api_key(monkeypatch):
     class MockOpener:
         def open(self, http_request, timeout):
             return mock_urlopen(http_request, timeout)
-
 
     def mock_build_opener(*handlers):
         return MockOpener()
@@ -167,3 +164,41 @@ def test_api_provider_rejects_redirects(monkeypatch):
 
     with pytest.raises(ValueError, match="redirects are not allowed"):
         provider.enrich(request)
+
+
+# Add Test for APIProvider to check if it captures http error body and  raises RuntimeError with the error message.
+def test_api_provider_captures_http_error_body(monkeypatch):
+    error_body = b'{"error": {"message": "Invalid request parameter"}}'
+
+    def mock_build_opener(*handlers):
+        class MockOpener:
+            def open(self, http_request, timeout):
+                raise HTTPError(
+                    http_request.full_url,
+                    500,
+                    "Internal Server Error",
+                    {},
+                    BytesIO(error_body),
+                )
+
+        return MockOpener()
+
+    monkeypatch.setattr(
+        "src.providers.api_provider.build_opener",
+        mock_build_opener,
+    )
+
+    provider = APIProvider(
+        api_url="https://llm.example.com/v1/chat/completions",
+        model="test-model",
+    )
+
+    request = EnrichmentRequest(
+        website_url="https://example.com",
+        extracted_emails=[],
+    )
+
+    with pytest.raises(RuntimeError, match="LLM API returned HTTP 500") as exc_info:
+        provider.enrich(request)
+
+    assert "Invalid request parameter" in str(exc_info.value)
