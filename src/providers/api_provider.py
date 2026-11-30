@@ -109,9 +109,9 @@ class APIProvider(EnrichmentProvider):
             payload["reasoning_effort"] = "none"
 
         elif self.detected_provider == "openrouter":
-            # Nemotron free requires reasoning to remain enabled.
-            # Its free endpoint does not support response_format.
-            payload.pop("response_format", None)
+            if self.model == "nvidia/nemotron-3.5-lightning:free":
+                payload.pop("response_format", None)
+                payload["max_tokens"] = 4096
 
         http_request = Request(
             self.api_url,
@@ -135,7 +135,27 @@ class APIProvider(EnrichmentProvider):
                 f"LLM API returned HTTP {exc.code}: {error_body[:1000]}"
             ) from exc
 
-        content = api_result["choices"][0]["message"]["content"]
+        choices = api_result.get("choices") or []
+
+        if not choices:
+            raise RuntimeError("LLM API returned no choices.")
+
+        choice = choices[0]
+        message = choice.get("message") or {}
+        content = message.get("content")
+
+        if not isinstance(content, str) or not content.strip():
+            usage = api_result.get("usage") or {}
+            details = usage.get("completion_tokens_details") or {}
+
+            raise RuntimeError(
+                "LLM returned no final text content "
+                f"(finish_reason={choice.get('finish_reason')}, "
+                f"reasoning_tokens={details.get('reasoning_tokens')}, "
+                f"message_fields={sorted(message.keys())}). "
+                "The completion budget may have been consumed by reasoning."
+            )
+
         data = json.loads(content)
 
         return EnrichmentResult(
