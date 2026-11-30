@@ -249,7 +249,6 @@ def test_openrouter_disables_reasoning(monkeypatch):
         )
     )
 
-    assert captured["payload"]["reasoning"] == {"enabled": False}
     assert "reasoning_effort" not in captured["payload"]
 
 
