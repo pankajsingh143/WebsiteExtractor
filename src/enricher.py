@@ -56,9 +56,16 @@ class Enricher:
         if not self.enabled:
             return EnrichmentResult()
 
+        if not request.pages and not request.extracted_emails:
+            logger.info("Skipping enrichment: no page evidence or emails available.")
+            return EnrichmentResult()
+
         try:
             result = self.provider.enrich(request)
-            return validate_enrichment(result, request)
+
+            validated_result = validate_enrichment(result, request)
+
+            return validated_result
 
         except Exception as exc:
             logger.warning(

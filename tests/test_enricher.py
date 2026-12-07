@@ -1,4 +1,3 @@
-
 from src.enricher import Enricher
 from src.providers.base import EnrichmentRequest, EnrichmentResult, EnrichmentProvider
 
@@ -51,9 +50,7 @@ def test_enricher_uses_injected_provider(monkeypatch):
 
     assert result.business_name is None
     assert result.services == []
-    assert result.contact_roles == [
-        {"email": "info@example.com", "role": "general"}
-    ]
+    assert result.contact_roles == [{"email": "info@example.com", "role": "general"}]
 
 
 def test_enricher_fallback_preserves_extracted_emails(monkeypatch):
@@ -97,9 +94,12 @@ def test_enrichment_disabled_does_not_call_provider(monkeypatch):
     assert result.services == []
     assert result.contact_roles == []
 
+
 def test_disabled_enrichment_does_not_construct_provider(monkeypatch):
     def fail_if_constructed(*args, **kwargs):
-        raise AssertionError("Provider must not be constructed when enrichment is disabled")
+        raise AssertionError(
+            "Provider must not be constructed when enrichment is disabled"
+        )
 
     monkeypatch.setattr(
         "src.enricher.APIProvider",

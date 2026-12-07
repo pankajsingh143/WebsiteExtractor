@@ -6,9 +6,12 @@ from dataclasses import dataclass, field
 
 @dataclass
 class EnrichmentRequest:
-    """Minimal input for contact enrichment."""
+    """Input for business and contact enrichment using scrappped evidence."""
+
     website_url: str
     extracted_emails: list[str] = field(default_factory=list)
+    pages: list[dict[str, str]] = field(default_factory=list)
+
 
 @dataclass
 class EnrichmentResult:

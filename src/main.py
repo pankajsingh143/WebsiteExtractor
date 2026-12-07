@@ -64,6 +64,60 @@ async def robots_allowed(client, url, user_agent, cache):
     return cache[robots_url].can_fetch(user_agent, url)
 
 
+MAX_ENRICHMENT_PAGES = 2
+MAX_ENRICHMENT_TOTAL_CHARS = 6000
+MAX_ENRICHMENT_PAGE_CHARS = 2500
+
+
+def build_enrichment_pages(pages):
+    """Select relevant, bounded page evidence for business enrichment."""
+
+    def priority(page):
+        path = urlparse(page["url"]).path.lower().strip("/")
+
+        if not path:
+            return 0
+
+        if any(term in path for term in ("about", "company", "who-we-are")):
+            return 1
+
+        if any(
+            term in path for term in ("services", "products", "solutions", "what-we-do")
+        ):
+            return 2
+
+        if any(term in path for term in ("team", "contact", "support")):
+            return 3
+
+        return 4
+
+    selected = []
+    remaining = MAX_ENRICHMENT_TOTAL_CHARS
+
+    for page in sorted(pages, key=priority):
+        if len(selected) >= MAX_ENRICHMENT_PAGES or remaining <= 0:
+            break
+
+        text = page.get("text", "").strip()
+
+        if not text:
+            continue
+
+        text = text[: min(MAX_ENRICHMENT_PAGE_CHARS, remaining)]
+
+        selected.append(
+            {
+                "url": page["url"],
+                "title": page.get("title") or "",
+                "text": text,
+            }
+        )
+
+        remaining -= len(text)
+
+    return selected
+
+
 async def main():
     async with Actor:
         Actor.log.info("Actor started; checking local input")
@@ -132,6 +186,7 @@ async def main():
 
                 pages_done = 0
                 enrichment_data = None
+                enrichment_pages = []
 
                 while queue and pages_done < max_pages:
                     page_url = queue.pop(0)
@@ -243,20 +298,26 @@ async def main():
 
                         if redirect_blocked or redirect_skipped:
                             continue
+                        final_url = normalize_url(str(response.url))
+
+                        if final_url != page_url:
+                            visited.add(final_url)
 
                         content_type = response.headers.get("content-type", "").lower()
 
+                        Actor.log.info(
+                            "HTTP response for %s: status=%s, content_type=%s, final_url=%s",
+                            page_url,
+                            response.status_code,
+                            content_type,
+                            response.url,
+                        )
+
                         if response.status_code >= 400:
-                            await Actor.push_data(
-                                {
-                                    "startUrl": start_url,
-                                    "pageUrl": page_url,
-                                    "statusCode": response.status_code,
-                                    "error": "HTTP error",
-                                    "emails": [],
-                                    "phones": [],
-                                    "socialLinks": [],
-                                }
+                            Actor.log.warning(
+                                "HTTP error while crawling %s: status=%s",
+                                page_url,
+                                response.status_code,
                             )
                             continue
 
@@ -264,11 +325,24 @@ async def main():
                             "text/html" not in content_type
                             and "application/xhtml+xml" not in content_type
                         ):
+                            Actor.log.info(
+                                "Skipping non-HTML response: %s (content_type=%s)",
+                                page_url,
+                                content_type,
+                            )
                             continue
 
                         result = extract_contacts(response.text, str(response.url))
 
                         pages_done += 1
+                        if enable_enrichment and result.get("enrichmentText"):
+                            enrichment_pages.append(
+                                {
+                                    "url": str(response.url),
+                                    "title": result.get("title") or "",
+                                    "text": result["enrichmentText"],
+                                }
+                            )
                         for key in aggregate:
                             aggregate[key].update(result[key])
 
@@ -320,6 +394,7 @@ async def main():
                             EnrichmentRequest(
                                 website_url=start_url,
                                 extracted_emails=sorted(aggregate["emails"]),
+                                pages=build_enrichment_pages(enrichment_pages),
                             )
                         )
 

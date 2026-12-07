@@ -6,34 +6,128 @@ import phonenumbers
 from bs4 import BeautifulSoup
 
 EMAIL_RE = re.compile(r"(?i)(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
 SOCIAL_HOSTS = (
-    "linkedin.com", "facebook.com", "instagram.com",
-    "x.com", "twitter.com", "youtube.com",
+    "linkedin.com",
+    "facebook.com",
+    "instagram.com",
+    "x.com",
+    "twitter.com",
+    "youtube.com",
 )
 SKIP_EXTENSIONS = (
-    ".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".pdf",
-    ".zip", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-    ".mp4", ".mp3", ".css", ".js",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".svg",
+    ".webp",
+    ".pdf",
+    ".zip",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".ppt",
+    ".pptx",
+    ".mp4",
+    ".mp3",
+    ".css",
+    ".js",
 )
-CONTACT_HINTS = ("contact", "about", "team", "company", "imprint", "support")
+HIGH_PRIORITY_HINTS = (
+    "about",
+    "about-us",
+    "who-we-are",
+    "our-story",
+    "company",
+    "products",
+    "product",
+    "services",
+    "solutions",
+)
+
+MEDIUM_PRIORITY_HINTS = (
+    "contact",
+    "team",
+    "leadership",
+    "support",
+    "customer-care",
+    "customer-service",
+    "business",
+)
+
+LOW_PRIORITY_HINTS = (
+    "news",
+    "media",
+    "careers",
+    "investors",
+)
+
+LOW_PRIORITY_EXCLUSIONS = (
+    "privacy",
+    "cookie",
+    "terms",
+    "disclaimer",
+    "policy",
+    "legal",
+    "refund",
+    "return",
+    "shipping",
+    "campaign",
+    "promotion",
+)
+MAX_ENRICHMENT_TEXT_CHARS = (
+    40000  # Limit text length for enrichment to avoid excessive API usage.
+)
 
 
 def normalize_url(url: str) -> str:
+    """Normalize URL formatting for consistent crawling and deduplication."""
     url = url.strip()
 
     # Extract destination from a Markdown link.
-    match = re.fullmatch(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", url)
+    match = re.fullmatch(
+        r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+        url,
+    )
     if match:
         url = match.group(2)
 
     url = url.strip("<>").strip()
     url, _fragment = urldefrag(url)
-    return url
 
+    parsed = urlparse(url)
 
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return url
+
+    # Collapse repeated slashes in the path, without changing the scheme.
+    path = re.sub(r"/{2,}", "/", parsed.path)
+
+    # Preserve query parameters; they may identify distinct pages.
+    return parsed._replace(path=path).geturl()
 
 
 _domain_extractor = TLDExtract(suffix_list_urls=())
+
+
+def normalize_phone(candidate: str, region: str = "IN") -> str | None:
+    try:
+        parsed = phonenumbers.parse(candidate, region)
+
+        if phonenumbers.is_possible_number(parsed) and phonenumbers.is_valid_number(
+            parsed
+        ):
+            return phonenumbers.format_number(
+                parsed,
+                phonenumbers.PhoneNumberFormat.E164,
+            )
+    except phonenumbers.NumberParseException:
+        pass
+
+    return None
+
 
 def same_domain(url: str, base_host: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
@@ -51,6 +145,7 @@ def same_domain(url: str, base_host: str) -> bool:
         and bool(extracted_host.suffix)
     )
 
+
 def extract_contacts(html: str, page_url: str):
     soup = BeautifulSoup(html, "html.parser")
     emails = set(EMAIL_RE.findall(soup.get_text(" ", strip=True)))
@@ -61,62 +156,115 @@ def extract_contacts(html: str, page_url: str):
     for anchor in soup.find_all("a", href=True):
         href = anchor["href"].strip()
         lower = href.lower()
+
         if lower.startswith("mailto:"):
             candidate = href[7:].split("?")[0].strip()
             if candidate:
                 emails.add(candidate)
+
         elif lower.startswith("tel:"):
             candidate = href[4:].split("?")[0].strip()
-            if candidate:
-                phones.add(candidate)
+            normalized = normalize_phone(candidate)
+            if normalized:
+                phones.add(normalized)
+
         else:
             absolute = normalize_url(urljoin(page_url, href))
             host = (urlparse(absolute).hostname or "").lower()
-            if any(host == domain or host.endswith("." + domain) for domain in SOCIAL_HOSTS):
+
+            if any(
+                host == domain or host.endswith("." + domain) for domain in SOCIAL_HOSTS
+            ):
                 socials.add(absolute)
-            elif absolute.startswith(("http://", "https://")) and same_domain(absolute, urlparse(page_url).hostname or ""):
+
+            elif absolute.startswith(("http://", "https://")) and same_domain(
+                absolute, urlparse(page_url).hostname or ""
+            ):
                 path = urlparse(absolute).path.lower()
                 if not any(path.endswith(ext) for ext in SKIP_EXTENSIONS):
                     links.append(absolute)
 
-    # Parse phone-like strings from visible text. No default region is assumed:
-    # only numbers that phonenumbers can validate internationally are retained.
+    # Parse phone-like strings from visible text.
     text = soup.get_text(" ", strip=True)
-    for match in re.findall(r"(?<!\w)(?:\+\d[\d\s().-]{6,}\d|\(\d{2,4}\)[\d\s.-]{5,}\d)", text):
+
+    for match in re.findall(
+        r"(?<!\w)(?:\+\d[\d\s().-]{6,}\d|\(\d{2,4}\)[\d\s.-]{5,}\d)",
+        text,
+    ):
         candidate = re.sub(r"\s+", " ", match).strip()
+
         try:
             parsed = phonenumbers.parse(candidate, None)
-            if phonenumbers.is_possible_number(parsed) and phonenumbers.is_valid_number(parsed):
-                phones.add(phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.INTERNATIONAL))
+            if phonenumbers.is_possible_number(parsed) and phonenumbers.is_valid_number(
+                parsed
+            ):
+                phones.add(
+                    phonenumbers.format_number(
+                        parsed,
+                        phonenumbers.PhoneNumberFormat.E164,
+                    )
+                )
         except phonenumbers.NumberParseException:
             continue
 
     title = soup.title.get_text(" ", strip=True) if soup.title else None
+
+    # Prepare bounded text evidence for business enrichment.
+    evidence_soup = BeautifulSoup(html, "html.parser")
+
+    for element in evidence_soup(
+        ["script", "style", "noscript", "svg", "iframe", "nav", "footer"]
+    ):
+        element.decompose()
+
+    enrichment_text = evidence_soup.get_text(" ", strip=True)
+    enrichment_text = re.sub(r"\s+", " ", enrichment_text).strip()
+    enrichment_text = enrichment_text[:4000]
+
     return {
         "emails": sorted(e.lower() for e in emails if len(e) <= 254),
         "phones": sorted(phones),
         "socialLinks": sorted(socials),
         "internalLinks": links,
         "title": title,
+        "enrichmentText": enrichment_text,
     }
 
 
 def prioritize_links(links, page_url, base_host):
     unique = []
     seen = set()
+
     for link in links:
         if not same_domain(link, base_host):
             continue
+
         parsed = urlparse(link)
+
         if parsed.scheme not in ("http", "https"):
             continue
+
         key = normalize_url(link)
+
         if key not in seen:
             seen.add(key)
             unique.append(key)
 
     def score(url):
-        path = urlparse(url).path.lower()
-        return (0 if any(hint in path for hint in CONTACT_HINTS) else 1, len(path))
+        path = urlparse(url).path.lower().strip("/")
+
+        # Exclude low-value pages from enrichment priority.
+        if any(hint in path for hint in LOW_PRIORITY_EXCLUSIONS):
+            priority = 4
+        elif any(hint in path for hint in HIGH_PRIORITY_HINTS):
+            priority = 0
+        elif any(hint in path for hint in MEDIUM_PRIORITY_HINTS):
+            priority = 1
+        elif any(hint in path for hint in LOW_PRIORITY_HINTS):
+            priority = 3
+        else:
+            priority = 2
+
+        return (priority, len(path))
 
     return sorted(unique, key=score)
