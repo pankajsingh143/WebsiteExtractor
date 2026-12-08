@@ -351,7 +351,7 @@ async def main():
                                 "startUrl": start_url,
                                 "pageUrl": str(response.url),
                                 "statusCode": response.status_code,
-                                "title": result["title"],
+                                "title": result.get("title") or "",
                                 "emails": result["emails"],
                                 "phones": result["phones"],
                                 "socialLinks": result["socialLinks"],

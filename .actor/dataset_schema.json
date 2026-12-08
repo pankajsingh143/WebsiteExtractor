@@ -38,7 +38,7 @@
         "description": "The URL of the crawled page."
       },
       "statusCode": {
-        "type": "integer",
+        "type": ["integer", "null"],
         "title": "HTTP Status Code",
         "description": "HTTP response status code returned for the page.",
         "example": 200
