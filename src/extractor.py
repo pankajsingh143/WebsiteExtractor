@@ -109,6 +109,104 @@ def normalize_url(url: str) -> str:
     return parsed._replace(path=path).geturl()
 
 
+def normalize_social_url(url: str) -> str:
+    """Canonicalize social profile URLs for stable deduplication."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    for domain in SOCIAL_HOSTS:
+        if host == domain or host.endswith("." + domain):
+            host = domain
+            break
+
+    path = re.sub(r"/{2,}", "/", parsed.path).rstrip("/")
+    # Social profile identifiers are case-insensitive on the supported platforms.
+    path = path.lower()
+
+    return parsed._replace(
+        netloc=host,
+        path=path,
+        params="",
+        query="",
+        fragment="",
+    ).geturl()
+
+
+def is_social_profile_url(url: str) -> bool:
+    """Accept profile/channel URLs and reject individual social content URLs."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    for domain in SOCIAL_HOSTS:
+        if host == domain or host.endswith("." + domain):
+            host = domain
+            break
+
+    parts = [part for part in parsed.path.split("/") if part]
+    lowered = [part.lower() for part in parts]
+
+    if host in {"x.com", "twitter.com"}:
+        reserved = {
+            "home",
+            "explore",
+            "search",
+            "notifications",
+            "messages",
+            "settings",
+            "i",
+            "intent",
+            "share",
+            "hashtag",
+        }
+        return (
+            len(parts) == 1
+            and lowered[0] not in reserved
+            and not lowered[0].startswith("@")
+        )
+
+    if host == "linkedin.com":
+        return len(parts) == 2 and lowered[0] in {"company", "showcase"}
+
+    if host == "instagram.com":
+        reserved = {
+            "p",
+            "reel",
+            "reels",
+            "stories",
+            "explore",
+            "accounts",
+            "direct",
+            "about",
+            "developer",
+        }
+        return len(parts) == 1 and lowered[0] not in reserved
+
+    if host == "facebook.com":
+        reserved = {
+            "posts",
+            "photos",
+            "videos",
+            "reel",
+            "reels",
+            "watch",
+            "story.php",
+            "permalink.php",
+            "events",
+            "groups",
+            "share",
+        }
+        if not parts:
+            return False
+        if lowered[0] in reserved or lowered[0].endswith(".php"):
+            return False
+        return len(parts) == 1 or (len(parts) == 2 and lowered[1] in {"about", "info"})
+
+    if host == "youtube.com":
+        if len(parts) == 1 and lowered[0].startswith("@"):
+            return True
+        return len(parts) == 2 and lowered[0] in {"channel", "user", "c"}
+
+    return False
+
+
 _domain_extractor = TLDExtract(suffix_list_urls=())
 
 
@@ -175,7 +273,8 @@ def extract_contacts(html: str, page_url: str):
             if any(
                 host == domain or host.endswith("." + domain) for domain in SOCIAL_HOSTS
             ):
-                socials.add(absolute)
+                if is_social_profile_url(absolute):
+                    socials.add(normalize_social_url(absolute))
 
             elif absolute.startswith(("http://", "https://")) and same_domain(
                 absolute, urlparse(page_url).hostname or ""
