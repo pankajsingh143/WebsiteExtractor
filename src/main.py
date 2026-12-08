@@ -7,6 +7,51 @@ from urllib.robotparser import RobotFileParser
 from src.enricher import Enricher
 from src.providers.base import EnrichmentRequest
 
+REGIONAL_PATH_PREFIXES = {
+    "us",
+    "uk",
+    "in",
+    "ae",
+    "au",
+    "ca",
+    "sg",
+    "nz",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "jp",
+    "kr",
+    "br",
+    "mx",
+    "za",
+}
+
+
+def is_regional_redirect(original_url: str, final_url: str) -> bool:
+    """Return True when a redirect lands on a country/region-specific path.
+
+    This is a conservative signal, not a claim that the destination is wrong.
+    """
+    original = urlparse(original_url)
+    final = urlparse(final_url)
+    original_host = (original.hostname or "").lower()
+    final_host = (final.hostname or "").lower()
+    # Ignore routine www/non-www canonicalization; flag only a country-coded
+    # subdomain or an explicit country/region path.
+    if original_host != final_host:
+        first_label = final_host.split(".")[0]
+        if first_label in REGIONAL_PATH_PREFIXES:
+            return True
+    final_parts = [part.lower() for part in final.path.split("/") if part]
+    original_parts = [part.lower() for part in original.path.split("/") if part]
+    return bool(
+        final_parts
+        and final_parts[0] in REGIONAL_PATH_PREFIXES
+        and (not original_parts or original_parts[0] != final_parts[0])
+    )
+
+
 import httpx
 from apify import Actor
 
@@ -187,6 +232,7 @@ async def main():
                 pages_done = 0
                 enrichment_data = None
                 enrichment_pages = []
+                regional_redirects = []
 
                 while queue and pages_done < max_pages:
                     page_url = queue.pop(0)
@@ -302,6 +348,10 @@ async def main():
 
                         if final_url != page_url:
                             visited.add(final_url)
+                            if is_regional_redirect(page_url, final_url):
+                                regional_redirects.append(
+                                    {"from": page_url, "to": final_url}
+                                )
 
                         content_type = response.headers.get("content-type", "").lower()
 
@@ -405,11 +455,23 @@ async def main():
                             exc,
                         )
 
+                quality_flags = []
+                if not any(aggregate.values()):
+                    quality_flags.append("NO_CONTACTS_FOUND")
+                if regional_redirects:
+                    quality_flags.append("REGIONAL_REDIRECT")
+                pending_pages = any(url not in visited for url in queue)
+                if pages_done >= max_pages and pending_pages:
+                    quality_flags.append("PAGE_LIMIT_REACHED")
+
                 summary[start_url] = {
                     "pagesCrawled": pages_done,
+                    "successfulPages": pages_done,
                     "uniqueEmails": sorted(aggregate["emails"]),
                     "uniquePhones": sorted(aggregate["phones"]),
                     "uniqueSocialLinks": sorted(aggregate["socialLinks"]),
+                    "qualityFlags": quality_flags,
+                    "regionalRedirects": regional_redirects,
                 }
 
                 if enable_enrichment:

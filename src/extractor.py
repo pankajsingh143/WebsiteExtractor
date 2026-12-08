@@ -35,25 +35,44 @@ SKIP_EXTENSIONS = (
     ".css",
     ".js",
 )
+# Contact and support pages are the highest-value crawl targets for this Actor.
+CONTACT_PRIORITY_HINTS = (
+    "contact",
+    "contact-us",
+    "contactus",
+    "get-in-touch",
+    "reach-us",
+    "customer-care",
+    "customer-service",
+    "help",
+    "enquiry",
+    "inquiry",
+)
+
+TEAM_PRIORITY_HINTS = (
+    "support",
+    "team",
+    "leadership",
+    "management",
+    "sales",
+    "locations",
+    "office",
+    "offices",
+)
+
 HIGH_PRIORITY_HINTS = (
     "about",
     "about-us",
     "who-we-are",
     "our-story",
     "company",
+)
+
+MEDIUM_PRIORITY_HINTS = (
     "products",
     "product",
     "services",
     "solutions",
-)
-
-MEDIUM_PRIORITY_HINTS = (
-    "contact",
-    "team",
-    "leadership",
-    "support",
-    "customer-care",
-    "customer-service",
     "business",
 )
 
@@ -119,8 +138,15 @@ def normalize_social_url(url: str) -> str:
             break
 
     path = re.sub(r"/{2,}", "/", parsed.path).rstrip("/")
-    # Social profile identifiers are case-insensitive on the supported platforms.
-    path = path.lower()
+
+    # YouTube channel IDs are case-sensitive. Preserve the ID exactly while
+    # normalizing the route; handles and other supported profile slugs are
+    # case-insensitive and can safely be lowercased.
+    parts = [part for part in path.split("/") if part]
+    if host == "youtube.com" and len(parts) == 2 and parts[0].lower() == "channel":
+        path = "/channel/" + parts[1]
+    else:
+        path = path.lower()
 
     return parsed._replace(
         netloc=host,
@@ -351,18 +377,30 @@ def prioritize_links(links, page_url, base_host):
 
     def score(url):
         path = urlparse(url).path.lower().strip("/")
+        # Tokenize the path so hints match meaningful URL segments, including
+        # common hyphenated forms such as /contact-us/ and /customer-care/.
+        path_tokens = set(re.split(r"[/_-]+", path))
+        path_text = path.replace("_", "-")
 
-        # Exclude low-value pages from enrichment priority.
-        if any(hint in path for hint in LOW_PRIORITY_EXCLUSIONS):
-            priority = 4
-        elif any(hint in path for hint in HIGH_PRIORITY_HINTS):
+        def matches(hints):
+            return any(hint in path_text or hint in path_tokens for hint in hints)
+
+        # Legal/policy pages stay at the bottom even if their path contains
+        # another generic keyword.
+        if matches(LOW_PRIORITY_EXCLUSIONS):
+            priority = 6
+        elif matches(CONTACT_PRIORITY_HINTS):
             priority = 0
-        elif any(hint in path for hint in MEDIUM_PRIORITY_HINTS):
+        elif matches(TEAM_PRIORITY_HINTS):
             priority = 1
-        elif any(hint in path for hint in LOW_PRIORITY_HINTS):
-            priority = 3
-        else:
+        elif matches(HIGH_PRIORITY_HINTS):
             priority = 2
+        elif matches(MEDIUM_PRIORITY_HINTS):
+            priority = 3
+        elif matches(LOW_PRIORITY_HINTS):
+            priority = 5
+        else:
+            priority = 4
 
         return (priority, len(path))
 

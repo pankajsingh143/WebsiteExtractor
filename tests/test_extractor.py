@@ -69,8 +69,8 @@ class ExtractorTests(unittest.TestCase):
         self.assertEqual(
             prioritized,
             [
-                "https://example.com/about",
                 "https://example.com/contact",
+                "https://example.com/about",
                 "https://example.com/blog/post-1",
             ],
         )
