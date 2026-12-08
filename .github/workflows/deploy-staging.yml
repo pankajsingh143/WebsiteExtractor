@@ -31,9 +31,14 @@ jobs:
             - name: Run tests
               run: pytest -q
 
+            - name: Install Apify CLI
+              run: |
+                  curl -fsSL https://apify.com/install-cli.sh | bash
+                  apify --version
+
             - name: Deploy staging Actor
-              uses: apify/push-actor-action@185824b8fe9892077db3db40b40c347122fec5e2
-              with:
-                  token: ${{ secrets.APIFY_TOKEN }}
-                  actor-id: 8cgLZGe72gJGdA1L7
-                  build-tag: business-enrichment-staging
+              env:
+                  APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+              run: |
+                  apify login --token "$APIFY_TOKEN"
+                  apify push 8cgLZGe72gJGdA1L7 --build-tag business-enrichment-staging
