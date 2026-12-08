@@ -1,6 +1,6 @@
 name: Test and Deploy Staging Actor
 
-on:
+"on":
     push:
         branches:
             - feature/business-enrinchment
@@ -14,7 +14,7 @@ jobs:
         runs-on: ubuntu-latest
 
         steps:
-            - name: Checkout feature branch
+            - name: Checkout
               uses: actions/checkout@v4
 
             - name: Set up Python
@@ -32,14 +32,8 @@ jobs:
               run: pytest -q
 
             - name: Deploy staging Actor
-              id: deploy
               uses: apify/push-actor-action@v1
               with:
                   token: ${{ secrets.APIFY_TOKEN }}
                   actor-id: 8cgLZGe72gJGdA1L7
                   build-tag: business-enrichment-staging
-
-            - name: Deployment summary
-              run: |
-                  echo "Staging deployment step completed."
-                  echo "Build ID: ${{ steps.deploy.outputs.build-id }}"
