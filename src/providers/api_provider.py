@@ -292,6 +292,37 @@ class APIProvider(EnrichmentProvider):
     - If you cannot provide valid evidence, omit the corresponding fact.
 
     
+    CONTACT ROLE EVIDENCE RULES
+
+    - Every non-general contact role must have a matching entry in evidence.contactRoles.
+    - Each entry must contain email, role, sourceUrl and sourceText.
+    - The email must be one of the supplied extracted_emails.
+    - The sourceUrl must exactly match a supplied page URL.
+    - The sourceText must be copied verbatim from that page.
+    - The sourceText must contain both the exact email address and
+    explicit contextual evidence supporting its assigned role.
+    - Do not use an email prefix alone as sufficient evidence.
+    - If the page does not establish the role, classify it as general.
+    - Return one evidence entry for every non-general contact role.
+
+    
+    CONTACT CLASSIFICATION PROCESS
+
+    For EACH supplied email address:
+
+    1. Search the supplied page text for the exact email address.
+    2. Examine the surrounding sentence and nearby text.
+    3. Identify whether the page explicitly associates the email
+    with sales, support, careers, partnerships or another function.
+    4. If the association is supported, assign the corresponding role.
+    5. Copy a short verbatim excerpt containing both the email
+    address and its supporting role context into evidence.contactRoles.
+    6. If no explicit association exists, use general.
+
+    Do not classify all emails as general without examining
+    their individual page context.
+
+    
     CONTACT EMAIL RULES
 
     - Classify only the supplied email addresses.
@@ -351,6 +382,18 @@ class APIProvider(EnrichmentProvider):
                 "sourceUrl": "https://example.com/about",
                 "sourceText": "The company is Example Technologies."
             }},
+
+            
+            "contactRoles": [
+                {{
+                    "email": "support@example.com",
+                    "role": "support",
+                    "sourceUrl": "https://example.com/contact",
+                    "sourceText": "For customer support, contact support@example.com."
+                }}
+            ],
+
+
             "description": {{
                 "sourceUrl": "https://example.com/about",
                 "sourceText": "Example Technologies provides enterprise software."
@@ -418,6 +461,16 @@ class APIProvider(EnrichmentProvider):
        - Return an empty services array when no supported services exist.
        - Return empty business evidence when no evidence is available.
        - Still classify supplied emails even if no business evidence exists.
+    
+    
+    8. Contact Roles:
+        - Must contain exactly one entry per supplied email.
+        - Each entry must contain email and role.
+        - evidence.contactRoles must be an array.
+        - Every non-general role must have exactly one matching
+            evidence entry containing email, role, sourceUrl and sourceText.
+        - General roles may have no evidence entry.
+
 
     IMPORTANT:
     The example values above illustrate the required JSON types and

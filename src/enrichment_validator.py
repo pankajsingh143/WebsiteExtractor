@@ -221,6 +221,9 @@ def _validate_contact_roles(
 
         normalized_text = source_text.casefold()
 
+        if email.casefold() not in normalized_text:
+            continue
+
         if not any(term in normalized_text for term in ROLE_EVIDENCE_TERMS[role]):
             continue
 
@@ -246,24 +249,15 @@ def _validate_contact_roles(
         if email not in request.extracted_emails:
             continue
 
-        if email in roles_by_email:
-            continue
-
-        if role == "general":
-            roles_by_email[email] = "general"
-            continue
-
         if role not in ROLE_EVIDENCE_TERMS:
-            roles_by_email[email] = "general"
             continue
 
         evidence = evidence_by_email.get(email)
 
         if evidence and evidence["role"] == role:
             roles_by_email[email] = role
-        else:
+        elif email not in roles_by_email:
             roles_by_email[email] = "general"
-
     validated_roles = []
     validated_evidence = []
 
