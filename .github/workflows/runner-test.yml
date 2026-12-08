@@ -1,0 +1,11 @@
+name: GitHub Runner Test
+
+on:
+    workflow_dispatch:
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Verify runner
+              run: echo "GitHub runner started successfully"
