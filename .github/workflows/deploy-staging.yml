@@ -29,7 +29,9 @@ jobs:
                   pip install pytest
 
             - name: Run tests
-              run: pytest -q
+              env:
+                  PYTHONPATH: .
+              run: python -m pytest -q
 
             - name: Install Apify CLI
               run: |
