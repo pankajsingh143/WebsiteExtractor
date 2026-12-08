@@ -35,8 +35,6 @@ def _get_valid_page_text(
     for page in request.pages:
         if not isinstance(page, dict):
             continue
-        Actor.log.info("LLM source URL: %r", source_url)
-        Actor.log.info("Crawler page URL: %r", page.get("url"))
         if page.get("url") != source_url:
             continue
 

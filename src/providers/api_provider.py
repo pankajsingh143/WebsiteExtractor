@@ -251,16 +251,14 @@ class APIProvider(EnrichmentProvider):
     enough information to describe the business.
 
    3. industry:
-    - Identify the primary industry based on the business's
-    explicitly described activities, products or services.
-    - Use a concise industry category, such as Enterprise Software,
-    Dairy and Food Products, or Premium Confectionery.
-    - Manufacturers and retailers may be classified using their
-    explicitly described product categories.
-    - Do not classify based only on the company name or domain.
-    - Do not return null when the supplied evidence clearly
-    establishes the primary industry.
-    - Otherwise return null.
+    - Identify the company's primary industry based on its explicitly described
+    business activities, products, and services.
+    - Use a broad, accurate industry classification rather than simply repeating
+    an individual product category.
+    - Do not infer the industry from the company name, domain, or unsupported
+    assumptions.
+    - Return null when the available website evidence does not establish the
+    company's primary industry.
 
     4. services:
     - Include explicitly described products, services, software,

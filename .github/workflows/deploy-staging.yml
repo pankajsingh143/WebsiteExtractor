@@ -1,0 +1,45 @@
+name: Test and Deploy Staging Actor
+
+on:
+    push:
+        branches:
+            - feature/business-enrinchment
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    test-and-deploy:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout feature branch
+              uses: actions/checkout@v4
+
+            - name: Set up Python
+              uses: actions/setup-python@v5
+              with:
+                  python-version: "3.11"
+
+            - name: Install dependencies
+              run: |
+                  python -m pip install --upgrade pip
+                  pip install -r requirements.txt
+                  pip install pytest
+
+            - name: Run tests
+              run: pytest -q
+
+            - name: Deploy staging Actor
+              id: deploy
+              uses: apify/push-actor-action@v1
+              with:
+                  token: ${{ secrets.APIFY_TOKEN }}
+                  actor-id: 8cgLZGe72gJGdA1L7
+                  build-tag: business-enrichment-staging
+
+            - name: Deployment summary
+              run: |
+                  echo "Staging deployment step completed."
+                  echo "Build ID: ${{ steps.deploy.outputs.build-id }}"

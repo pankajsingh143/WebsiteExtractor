@@ -1,0 +1,191 @@
+
+{
+  "benchmarkVersion": "1.0",
+  "websites": [
+    {
+      "name": "KMF Nandini",
+      "url": "https://www.kmfnandini.coop/",
+      "category": "food_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Mother Dairy",
+      "url": "https://www.motherdairy.com/",
+      "category": "food_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Akshayakalpa Organic",
+      "url": "https://akshayakalpa.org/",
+      "category": "food_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Britannia",
+      "url": "https://www.britannia.co.in/",
+      "category": "food_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Exide Industries",
+      "url": "https://www.exideindustries.com/",
+      "category": "industrial_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "AWL Agri Business",
+      "url": "https://www.awl.in/",
+      "category": "agri_business",
+      "segment": "indian_business"
+    },
+    {
+      "name": "IDMC",
+      "url": "https://www.idmc.com/",
+      "category": "industrial_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Tetra Pak",
+      "url": "https://www.tetrapak.com/",
+      "category": "industrial_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Udaan",
+      "url": "https://udaan.com/",
+      "category": "b2b_commerce",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Amul",
+      "url": "https://www.amul.com/",
+      "category": "food_manufacturing",
+      "segment": "indian_business"
+    },
+    {
+      "name": "Stripe",
+      "url": "https://stripe.com/",
+      "category": "fintech",
+      "segment": "technology"
+    },
+    {
+      "name": "HubSpot",
+      "url": "https://hubspot.com/",
+      "category": "saas",
+      "segment": "technology"
+    },
+    {
+      "name": "Freshworks",
+      "url": "https://freshworks.com/",
+      "category": "saas",
+      "segment": "technology"
+    },
+    {
+      "name": "Zoho",
+      "url": "https://zoho.com/",
+      "category": "saas",
+      "segment": "technology"
+    },
+    {
+      "name": "Intercom",
+      "url": "https://intercom.com/",
+      "category": "saas",
+      "segment": "technology"
+    },
+    {
+      "name": "Shopify",
+      "url": "https://shopify.com/",
+      "category": "ecommerce",
+      "segment": "technology"
+    },
+    {
+      "name": "Wix",
+      "url": "https://wix.com/",
+      "category": "ecommerce",
+      "segment": "technology"
+    },
+    {
+      "name": "BigCommerce",
+      "url": "https://bigcommerce.com/",
+      "category": "ecommerce",
+      "segment": "technology"
+    },
+    {
+      "name": "WooCommerce",
+      "url": "https://woocommerce.com/",
+      "category": "ecommerce",
+      "segment": "technology"
+    },
+    {
+      "name": "Nykaa",
+      "url": "https://nykaa.com/",
+      "category": "ecommerce",
+      "segment": "technology"
+    },
+    {
+      "name": "Infosys",
+      "url": "https://infosys.com/",
+      "category": "it_services",
+      "segment": "technology"
+    },
+    {
+      "name": "TCS",
+      "url": "https://tcs.com/",
+      "category": "it_services",
+      "segment": "technology"
+    },
+    {
+      "name": "Wipro",
+      "url": "https://wipro.com/",
+      "category": "it_services",
+      "segment": "technology"
+    },
+    {
+      "name": "Deloitte",
+      "url": "https://deloitte.com/",
+      "category": "professional_services",
+      "segment": "technology"
+    },
+    {
+      "name": "PwC",
+      "url": "https://pwc.com/",
+      "category": "professional_services",
+      "segment": "technology"
+    },
+    {
+      "name": "Razorpay",
+      "url": "https://razorpay.com/",
+      "category": "fintech",
+      "segment": "technology"
+    },
+    {
+      "name": "Cashfree",
+      "url": "https://cashfree.com/",
+      "category": "fintech",
+      "segment": "technology"
+    },
+    {
+      "name": "ClearTax",
+      "url": "https://cleartax.in/",
+      "category": "fintech",
+      "segment": "technology"
+    },
+    {
+      "name": "Meesho",
+      "url": "https://meesho.com/",
+      "category": "ecommerce",
+      "segment": "technology"
+    },
+    {
+      "name": "Zerodha",
+      "url": "https://zerodha.com/",
+      "category": "fintech",
+      "segment": "technology"
+    }
+  ],
+  "crawlConfig": {
+    "maxPages": 6,
+    "requestTimeoutSecs": 20,
+    "respectRobotsTxt": true
+  }
+}
