@@ -30,7 +30,7 @@ class ExtractorTests(unittest.TestCase):
           <body>
             <a href="mailto:hello@example.com">Email</a>
             <a href="tel:+1-415-555-2671">Call</a>
-            <a href="https://www.linkedin.com/company/example">LinkedIn</a>
+            <a href="https://linkedin.com/company/example">LinkedIn</a>
             <a href="/contact">Contact</a>
             <a href="/about-us">About</a>
             <p>Call +1 (415) 555-2671 or reach us at hello@example.com</p>
@@ -46,7 +46,7 @@ class ExtractorTests(unittest.TestCase):
         self.assertEqual(len(result["phones"]), 1)
 
         self.assertEqual(
-            result["socialLinks"], ["https://www.linkedin.com/company/example"]
+            result["socialLinks"], ["https://linkedin.com/company/example"]
         )
         self.assertEqual(result["title"], "Example Contact")
         self.assertCountEqual(
