@@ -291,18 +291,22 @@ class APIProvider(EnrichmentProvider):
     - Never fabricate a URL or evidence quotation.
     - If you cannot provide valid evidence, omit the corresponding fact.
 
+    
     CONTACT EMAIL RULES
 
     - Classify only the supplied email addresses.
     - Never create, modify, or omit email addresses.
     - Preserve every email address exactly as supplied.
     - Return exactly one classification per supplied email.
-    - If the role is ambiguous, use "general".
+    - Use the crawled page content and surrounding context as the primary source for classification.
+    - Use the email address itself as a supporting clue, not as conclusive evidence.
+    - Do not assign a specific role based only on an email prefix or keyword when page context does not support it.
+    - If the role is ambiguous or evidence is insufficient, use "general".
 
     Allowed contact roles:
     sales, support, careers, general, partnerships, other
 
-   Classification hints:
+    Classification hints:
     - sales, business development, commercial -> sales
     - support, help, service desk, consumer services,
     customer care, customer service -> support
@@ -312,7 +316,14 @@ class APIProvider(EnrichmentProvider):
     - media, press, public relations, PR -> other
     - Other clearly identifiable functions -> other
 
-
+    Additional classification safeguards:
+    - Do not classify an email as careers solely because it contains a person's name or appears on a corporate page.
+    - Do not classify an email as support solely because its prefix contains "care" or "service"; check the page context.
+    - Do not classify an email as sales solely because it appears on a pricing, product or regional page.
+    - Distinguish parent-company contacts from product-specific contacts wherever the page evidence allows.
+    - Consider regional context when classifying sales or business contacts.
+    - When evidence conflicts with the email naming pattern, prefer explicit page context.
+    - Never guess. Prefer "general" over an unsupported specific classification.
 
     RETURN FORMAT
 

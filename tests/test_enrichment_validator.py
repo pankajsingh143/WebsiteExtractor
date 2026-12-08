@@ -194,11 +194,20 @@ def test_validator_accepts_only_individually_supported_services():
 
 
 def test_validator_accepts_valid_contact_roles():
+    sales_text = "For sales enquiries, contact sales@acmecloud.io."
+    support_text = "For technical support, contact support@acmecloud.io."
+
     request = EnrichmentRequest(
         website_url="https://acmecloud.io",
         extracted_emails=[
             "sales@acmecloud.io",
             "support@acmecloud.io",
+        ],
+        pages=[
+            {
+                "url": "https://acmecloud.io/contact",
+                "text": f"{sales_text} {support_text}",
+            }
         ],
     )
 
@@ -207,6 +216,22 @@ def test_validator_accepts_valid_contact_roles():
             {"email": "sales@acmecloud.io", "role": "sales"},
             {"email": "support@acmecloud.io", "role": "support"},
         ],
+        evidence={
+            "contactRoles": [
+                {
+                    "email": "sales@acmecloud.io",
+                    "role": "sales",
+                    "sourceUrl": "https://acmecloud.io/contact",
+                    "sourceText": sales_text,
+                },
+                {
+                    "email": "support@acmecloud.io",
+                    "role": "support",
+                    "sourceUrl": "https://acmecloud.io/contact",
+                    "sourceText": support_text,
+                },
+            ]
+        },
     )
 
     validated = validate_enrichment(result, request)
@@ -255,6 +280,10 @@ def test_validator_never_adds_or_removes_extracted_emails():
     validated = validate_enrichment(result, request)
 
     assert validated.contact_roles == [
-        {"email": "info@example.com", "role": "sales"},
+        {"email": "info@example.com", "role": "general"},
         {"email": "support@example.com", "role": "general"},
     ]
+
+    assert [
+        item["email"] for item in validated.contact_roles
+    ] == request.extracted_emails

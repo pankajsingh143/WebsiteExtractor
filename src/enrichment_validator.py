@@ -4,6 +4,52 @@ from apify import Actor
 
 from src.providers.base import EnrichmentRequest, EnrichmentResult
 
+ROLE_EVIDENCE_TERMS = {
+    "sales": (
+        "sales",
+        "business development",
+        "commercial team",
+        "request a quote",
+        "get a quote",
+        "quotation",
+    ),
+    "support": (
+        "support",
+        "help desk",
+        "helpdesk",
+        "service desk",
+        "customer care",
+        "customer service",
+        "consumer services",
+        "technical assistance",
+        "customer support",
+    ),
+    "careers": (
+        "career",
+        "careers",
+        "jobs",
+        "job opportunities",
+        "recruitment",
+        "recruiting",
+        "human resources",
+        "hr team",
+        "vacancies",
+    ),
+    "partnerships": (
+        "partnership",
+        "partnerships",
+        "partner",
+        "alliances",
+    ),
+    "other": (
+        "media",
+        "press",
+        "public relations",
+        "investor relations",
+    ),
+}
+
+
 ALLOWED_ROLES = {
     "sales",
     "support",
@@ -140,45 +186,121 @@ def _validate_services(
     return validated_services, validated_evidence
 
 
+def _validate_contact_roles(
+    contact_roles: object,
+    contact_evidence: object,
+    request: EnrichmentRequest,
+) -> tuple[list[dict], list[dict]]:
+    """Validate contact classifications against exact crawled-page evidence."""
+
+    if not isinstance(contact_roles, list):
+        contact_roles = []
+
+    if not isinstance(contact_evidence, list):
+        contact_evidence = []
+
+    evidence_by_email = {}
+
+    for item in contact_evidence:
+        if not isinstance(item, dict):
+            continue
+
+        email = item.get("email")
+        role = item.get("role")
+        source_url = item.get("sourceUrl")
+        source_text = item.get("sourceText")
+
+        if not isinstance(email, str) or not isinstance(role, str):
+            continue
+
+        if role not in ROLE_EVIDENCE_TERMS:
+            continue
+
+        if not _get_valid_page_text(source_url, source_text, request):
+            continue
+
+        normalized_text = source_text.casefold()
+
+        if not any(term in normalized_text for term in ROLE_EVIDENCE_TERMS[role]):
+            continue
+
+        evidence_by_email[email] = {
+            "email": email,
+            "role": role,
+            "sourceUrl": source_url,
+            "sourceText": source_text,
+        }
+
+    roles_by_email = {}
+
+    for contact in contact_roles:
+        if not isinstance(contact, dict):
+            continue
+
+        email = contact.get("email")
+        role = contact.get("role", "general")
+
+        if not isinstance(email, str):
+            continue
+
+        if email not in request.extracted_emails:
+            continue
+
+        if email in roles_by_email:
+            continue
+
+        if role == "general":
+            roles_by_email[email] = "general"
+            continue
+
+        if role not in ROLE_EVIDENCE_TERMS:
+            roles_by_email[email] = "general"
+            continue
+
+        evidence = evidence_by_email.get(email)
+
+        if evidence and evidence["role"] == role:
+            roles_by_email[email] = role
+        else:
+            roles_by_email[email] = "general"
+
+    validated_roles = []
+    validated_evidence = []
+
+    for email in request.extracted_emails:
+        if not isinstance(email, str):
+            continue
+
+        role = roles_by_email.get(email, "general")
+
+        validated_roles.append(
+            {
+                "email": email,
+                "role": role,
+            }
+        )
+
+        if role != "general":
+            evidence = evidence_by_email.get(email)
+            if evidence and evidence["role"] == role:
+                validated_evidence.append(evidence)
+
+    return validated_roles, validated_evidence
+
+
 def validate_enrichment(
     result: EnrichmentResult,
     request: EnrichmentRequest,
 ) -> EnrichmentResult:
     """Validate AI output while preserving deterministic extracted emails."""
 
-    roles_by_email = {}
-
-    if isinstance(result.contact_roles, list):
-        for contact in result.contact_roles:
-            if not isinstance(contact, dict):
-                continue
-
-            email = contact.get("email")
-            role = contact.get("role", "general")
-
-            if not isinstance(email, str):
-                continue
-
-            if email not in request.extracted_emails:
-                continue
-
-            if not isinstance(role, str) or role not in ALLOWED_ROLES:
-                role = "general"
-
-            roles_by_email[email] = role
-
-    # Deterministic extraction remains authoritative.
-    # AI cannot add, remove, or modify extracted email addresses.
-    contact_roles = [
-        {
-            "email": email,
-            "role": roles_by_email.get(email, "general"),
-        }
-        for email in request.extracted_emails
-        if isinstance(email, str)
-    ]
-
     raw_evidence = result.evidence if isinstance(result.evidence, dict) else {}
+
+    contact_roles, contact_roles_evidence = _validate_contact_roles(
+        result.contact_roles,
+        raw_evidence.get("contactRoles"),
+        request,
+    )
 
     business_name, business_name_evidence = _validate_field(
         result.business_name,
@@ -220,6 +342,9 @@ def validate_enrichment(
 
     if services_evidence:
         validated_evidence["services"] = services_evidence
+
+    if contact_roles_evidence:
+        validated_evidence["contactRoles"] = contact_roles_evidence
 
     return EnrichmentResult(
         business_name=business_name,
