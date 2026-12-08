@@ -15,10 +15,10 @@ jobs:
 
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
             - name: Set up Python
-              uses: actions/setup-python@v5
+              uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
               with:
                   python-version: "3.11"
 
@@ -32,7 +32,7 @@ jobs:
               run: pytest -q
 
             - name: Deploy staging Actor
-              uses: apify/push-actor-action@v1
+              uses: apify/push-actor-action@185824b8fe9892077db3db40b40c347122fec5e2
               with:
                   token: ${{ secrets.APIFY_TOKEN }}
                   actor-id: 8cgLZGe72gJGdA1L7
