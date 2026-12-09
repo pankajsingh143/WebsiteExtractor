@@ -70,8 +70,8 @@ def test_enricher_fallback_preserves_extracted_emails(monkeypatch):
     assert result.industry is None
     assert result.services == []
     assert result.contact_roles == [
-        {"email": "sales@example.com", "role": "general"},
-        {"email": "support@example.com", "role": "general"},
+        {"email": "sales@example.com", "role": "sales"},
+        {"email": "support@example.com", "role": "support"},
     ]
 
 
