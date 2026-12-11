@@ -25,21 +25,109 @@ class MockResponse:
 def test_api_provider_sends_config_and_parses_response(monkeypatch):
     captured = {}
 
-    mock_response_data = {
-        "choices": [
-            {
-                "message": {
-                    "content": json.dumps(
-                        {
-                            "contactRoles": [
-                                {"email": "info@example.com", "role": "general"}
-                            ]
-                        }
-                    )
+    page_text = "Acme Cloud provides cloud infrastructure and managed IT services."
+
+    response_content = {
+        "businessName": "Acme Cloud",
+        "description": "Provides cloud infrastructure and managed IT services.",
+        "industry": "Cloud Computing",
+        "services": ["Managed IT services"],
+        "contactRoles": [{"email": "info@example.com", "role": "general"}],
+        "evidence": {
+            "businessName": {
+                "sourceUrl": "https://example.com/about",
+                "sourceText": "Acme Cloud",
+            },
+            "description": {
+                "sourceUrl": "https://example.com/about",
+                "sourceText": ("provides cloud infrastructure and managed IT services"),
+            },
+            "industry": {
+                "sourceUrl": "https://example.com/about",
+                "sourceText": "cloud infrastructure",
+            },
+            "services": [
+                {
+                    "service": "Managed IT services",
+                    "sourceUrl": "https://example.com/about",
+                    "sourceText": "managed IT services",
                 }
-            }
-        ]
+            ],
+        },
     }
+
+    mock_response_data = {
+        "choices": [{"message": {"content": json.dumps(response_content)}}]
+    }
+
+    def mock_urlopen(http_request, timeout):
+        captured["url"] = http_request.full_url
+        captured["headers"] = dict(http_request.header_items())
+        captured["payload"] = json.loads(http_request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return MockResponse(mock_response_data)
+
+    class MockOpener:
+        def open(self, http_request, timeout):
+            return mock_urlopen(http_request, timeout)
+
+    monkeypatch.setattr(
+        "src.providers.api_provider.build_opener",
+        lambda *handlers: MockOpener(),
+    )
+
+    provider = APIProvider(
+        api_url="https://llm.example.com/v1/chat/completions",
+        api_key="test-api-key",
+        model="test-model",
+        timeout=45,
+    )
+
+    request = EnrichmentRequest(
+        website_url="https://example.com",
+        extracted_emails=["info@example.com"],
+        pages=[
+            {
+                "url": "https://example.com/about",
+                "title": "About Acme Cloud",
+                "text": page_text,
+            }
+        ],
+    )
+
+    result = provider.enrich(request)
+
+    assert captured["url"] == "https://llm.example.com/v1/chat/completions"
+    assert captured["headers"]["Authorization"] == "Bearer test-api-key"
+    assert captured["timeout"] == 45
+
+    payload = captured["payload"]
+
+    assert payload["model"] == "test-model"
+    assert payload["temperature"] == 0
+    assert payload["response_format"] == {"type": "json_object"}
+    assert payload["max_tokens"] == 8192
+
+    user_prompt = payload["messages"][1]["content"]
+
+    assert "https://example.com/about" in user_prompt
+    assert page_text in user_prompt
+    assert "info@example.com" in user_prompt
+
+    assert result.business_name == "Acme Cloud"
+    assert result.description == (
+        "Provides cloud infrastructure and managed IT services."
+    )
+    assert result.industry == "Cloud Computing"
+    assert result.services == ["Managed IT services"]
+
+    assert result.contact_roles == [{"email": "info@example.com", "role": "general"}]
+
+    assert result.evidence["businessName"]["sourceUrl"] == ("https://example.com/about")
+
+    assert result.evidence["services"][0]["service"] == ("Managed IT services")
+
+    assert "reasoning_effort" not in payload
 
     def mock_urlopen(http_request, timeout):
         captured["url"] = http_request.full_url
@@ -82,9 +170,21 @@ def test_api_provider_sends_config_and_parses_response(monkeypatch):
     assert captured["payload"]["response_format"] == {"type": "json_object"}
 
     assert result.contact_roles == [{"email": "info@example.com", "role": "general"}]
-    assert result.business_name is None
-    assert result.services == []
-    assert result.evidence == {}
+    assert result.business_name == "Acme Cloud"
+    assert result.description == (
+        "Provides cloud infrastructure and managed IT services."
+    )
+    assert result.industry == "Cloud Computing"
+    assert result.services == ["Managed IT services"]
+
+    assert result.contact_roles == [{"email": "info@example.com", "role": "general"}]
+
+    assert result.evidence["businessName"] == {
+        "sourceUrl": "https://example.com/about",
+        "sourceText": "Acme Cloud",
+    }
+
+    assert result.evidence["services"][0]["service"] == ("Managed IT services")
     assert "reasoning_effort" not in captured["payload"]
 
 
@@ -249,6 +349,7 @@ def test_openrouter_disables_reasoning(monkeypatch):
         )
     )
 
+    assert "reasoning" not in captured["payload"]
     assert "reasoning_effort" not in captured["payload"]
 
 
@@ -281,3 +382,113 @@ def test_ollama_disables_reasoning(monkeypatch):
 
     assert captured["payload"]["reasoning_effort"] == "none"
     assert "reasoning" not in captured["payload"]
+
+
+def test_openrouter_free_model_uses_compatible_payload(monkeypatch):
+    captured = {}
+
+    class MockOpener:
+        def open(self, http_request, timeout):
+            captured["payload"] = json.loads(http_request.data.decode("utf-8"))
+
+            return MockResponse(
+                {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "contactRoles": [],
+                                        "services": [],
+                                        "evidence": {},
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                }
+            )
+
+    monkeypatch.setattr(
+        "src.providers.api_provider.build_opener",
+        lambda *args: MockOpener(),
+    )
+
+    provider = APIProvider(
+        api_url="https://openrouter.ai/api/v1/chat/completions",
+        model="nvidia/nemotron-3.5-lightning:free",
+    )
+
+    provider.enrich(
+        EnrichmentRequest(
+            website_url="https://example.com",
+            extracted_emails=[],
+        )
+    )
+
+    payload = captured["payload"]
+
+    assert "response_format" not in payload
+    assert payload["max_tokens"] == 8192
+    assert payload["reasoning"] == {
+        "effort": "none",
+        "exclude": True,
+    }
+
+
+def test_api_provider_handles_empty_page_evidence(monkeypatch):
+    captured = {}
+
+    class MockOpener:
+        def open(self, http_request, timeout):
+            captured["payload"] = json.loads(http_request.data.decode("utf-8"))
+
+            return MockResponse(
+                {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "businessName": None,
+                                        "description": None,
+                                        "industry": None,
+                                        "services": [],
+                                        "contactRoles": [
+                                            {
+                                                "email": "info@example.com",
+                                                "role": "general",
+                                            }
+                                        ],
+                                        "evidence": {},
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                }
+            )
+
+    monkeypatch.setattr(
+        "src.providers.api_provider.build_opener",
+        lambda *args: MockOpener(),
+    )
+
+    provider = APIProvider(
+        api_url="https://llm.example.com/v1/chat/completions",
+        model="test-model",
+    )
+
+    result = provider.enrich(
+        EnrichmentRequest(
+            website_url="https://example.com",
+            extracted_emails=["info@example.com"],
+            pages=[],
+        )
+    )
+
+    assert result.business_name is None
+    assert result.services == []
+    assert result.contact_roles == [{"email": "info@example.com", "role": "general"}]
+
+    assert '"pages": []' in captured["payload"]["messages"][1]["content"]

@@ -1,4 +1,5 @@
 import unittest
+from unittest import result
 
 from src.extractor import (
     extract_contacts,
@@ -29,7 +30,7 @@ class ExtractorTests(unittest.TestCase):
           <body>
             <a href="mailto:hello@example.com">Email</a>
             <a href="tel:+1-415-555-2671">Call</a>
-            <a href="https://www.linkedin.com/company/example">LinkedIn</a>
+            <a href="https://linkedin.com/company/example">LinkedIn</a>
             <a href="/contact">Contact</a>
             <a href="/about-us">About</a>
             <p>Call +1 (415) 555-2671 or reach us at hello@example.com</p>
@@ -40,11 +41,22 @@ class ExtractorTests(unittest.TestCase):
         result = extract_contacts(html, "https://example.com/")
 
         self.assertEqual(result["emails"], ["hello@example.com"])
-        self.assertIn("+1 415-555-2671", result["phones"])
-        self.assertIn("+1-415-555-2671", result["phones"])
-        self.assertEqual(result["socialLinks"], ["https://www.linkedin.com/company/example"])
+
+        self.assertIn("+14155552671", result["phones"])
+        self.assertEqual(len(result["phones"]), 1)
+
+        self.assertEqual(
+            result["socialLinks"], ["https://linkedin.com/company/example"]
+        )
         self.assertEqual(result["title"], "Example Contact")
-        self.assertCountEqual(result["internalLinks"], ["https://example.com/contact", "https://example.com/about-us"])
+        self.assertCountEqual(
+            result["internalLinks"],
+            ["https://example.com/contact", "https://example.com/about-us"],
+        )
+        self.assertIn("enrichmentText", result)
+        self.assertIsInstance(result["enrichmentText"], str)
+        self.assertIn("example", result["enrichmentText"].lower())
+        self.assertLessEqual(len(result["enrichmentText"]), 4000)
 
     def test_prioritize_links_prefers_contact_paths(self):
         links = [
@@ -54,11 +66,14 @@ class ExtractorTests(unittest.TestCase):
         ]
 
         prioritized = prioritize_links(links, "https://example.com/", "example.com")
-        self.assertEqual(prioritized, [
-            "https://example.com/about",
-            "https://example.com/contact",
-            "https://example.com/blog/post-1",
-        ])
+        self.assertEqual(
+            prioritized,
+            [
+                "https://example.com/contact",
+                "https://example.com/about",
+                "https://example.com/blog/post-1",
+            ],
+        )
 
     def test_validate_public_host_accepts_public_domain_and_rejects_private_ip(self):
         validate_public_host("https://example.com")

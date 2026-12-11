@@ -1,10 +1,25 @@
 {
   "actorSpecification": 1,
   "title": "Website Contact Extractor Dataset",
-  "description": "Extracted contact details from crawled website pages, plus a per-website summary.",
+  "description": "Extracted website contact details, per-website summaries, and optional evidence-backed AI business enrichment.",
+
   "fields": {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
+    "definitions": {
+      "evidenceItem": {
+        "type": "object",
+        "properties": {
+          "sourceUrl": {
+            "type": "string"
+          },
+          "sourceText": {
+            "type": "string"
+          }
+        },
+        "required": ["sourceUrl", "sourceText"]
+      }
+    },
     "properties": {
       "recordType": {
         "type": "string",
@@ -23,7 +38,7 @@
         "description": "The URL of the crawled page."
       },
       "statusCode": {
-        "type": "integer",
+        "type": ["integer", "null"],
         "title": "HTTP Status Code",
         "description": "HTTP response status code returned for the page.",
         "example": 200
@@ -92,6 +107,90 @@
               "type": "array",
               "items": {
                 "type": "string"
+              }
+            },
+            "enrichment": {
+              "type": ["object", "null"],
+              "title": "AI Business Enrichment",
+              "description": "AI-generated business profile validated against scraped website evidence.",
+              "properties": {
+                "business_name": {
+                  "type": ["string", "null"],
+                  "title": "Business Name"
+                },
+                "description": {
+                  "type": ["string", "null"],
+                  "title": "Business Description"
+                },
+                "industry": {
+                  "type": ["string", "null"],
+                  "title": "Industry"
+                },
+                "services": {
+                  "type": "array",
+                  "title": "Products and Services",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "contact_roles": {
+                  "type": "array",
+                  "title": "Classified Contact Emails",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "sales",
+                          "support",
+                          "careers",
+                          "general",
+                          "partnerships",
+                          "other"
+                        ]
+                      }
+                    },
+                    "required": ["email", "role"]
+                  }
+                },
+                "evidence": {
+                  "type": "object",
+                  "title": "Source Evidence",
+                  "description": "Website excerpts supporting the generated business information.",
+                  "properties": {
+                    "businessName": {
+                      "$ref": "#/definitions/evidenceItem"
+                    },
+                    "description": {
+                      "$ref": "#/definitions/evidenceItem"
+                    },
+                    "industry": {
+                      "$ref": "#/definitions/evidenceItem"
+                    },
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "service": {
+                            "type": "string"
+                          },
+                          "sourceUrl": {
+                            "type": "string"
+                          },
+                          "sourceText": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["service", "sourceUrl", "sourceText"]
+                      }
+                    }
+                  }
+                }
               }
             }
           }

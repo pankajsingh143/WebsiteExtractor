@@ -9,6 +9,7 @@ from src.providers.base import (
 )
 from src.providers.api_provider import APIProvider
 from src.enrichment_validator import validate_enrichment
+from src.contact_role_classifier import apply_deterministic_email_roles
 
 logger = logging.getLogger(__name__)
 
@@ -56,9 +57,16 @@ class Enricher:
         if not self.enabled:
             return EnrichmentResult()
 
+        if not request.pages and not request.extracted_emails:
+            logger.info("Skipping enrichment: no page evidence or emails available.")
+            return EnrichmentResult()
+
         try:
             result = self.provider.enrich(request)
-            return validate_enrichment(result, request)
+
+            validated_result = validate_enrichment(result, request)
+
+            return apply_deterministic_email_roles(validated_result, request)
 
         except Exception as exc:
             logger.warning(
@@ -67,10 +75,6 @@ class Enricher:
                 exc,
             )
 
-            # Preserve deterministic Python-extracted emails.
-            return EnrichmentResult(
-                contact_roles=[
-                    {"email": email, "role": "general"}
-                    for email in request.extracted_emails
-                ]
-            )
+            # Preserve extracted emails and classify clear mailbox aliases
+            # even when the LLM provider is unavailable.
+            return apply_deterministic_email_roles(EnrichmentResult(), request)

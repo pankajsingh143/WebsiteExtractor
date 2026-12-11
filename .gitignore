@@ -7,3 +7,4 @@ __pycache__/
 .apify/
 storage/
 test-storage/
+benchmarks/results/
