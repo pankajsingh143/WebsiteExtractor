@@ -88,6 +88,8 @@ def test_main_runs_enrichment_when_enabled(monkeypatch):
         "maxPages": 1,
         "respectRobotsTxt": False,
         "enableEnrichment": True,
+        "llmApiUrl": "https://example.com/v1/chat/completions",
+        "llmModel": "test-model",
     }
 
     class FakeActor:
@@ -233,6 +235,11 @@ def test_main_blocks_external_redirect_and_records_it(monkeypatch):
     monkeypatch.setattr(main.httpx, "AsyncClient", lambda **kwargs: FakeClient())
     monkeypatch.setattr(main, "validate_public_host", lambda url: None)
     monkeypatch.setattr(main, "extract_contacts", fail_if_called)
+
+    async def allow_robots(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(main, "robots_allowed", allow_robots)
 
     asyncio.run(main.main())
 
@@ -570,3 +577,45 @@ def test_main_handles_host_becoming_private_during_redirect(monkeypatch):
     assert requested_urls == ["https://example.com"]
     assert destination_lookups == 2
     assert len(robots_checked) == 2
+
+
+def test_robots_allowed_handles_status_codes_and_network_errors():
+    class FakeResponse:
+        def __init__(self, status_code, text=""):
+            self.status_code = status_code
+            self.text = text
+
+    class FakeClient:
+        def __init__(self, response=None, error=None):
+            self.response = response
+            self.error = error
+
+        async def get(self, url):
+            if self.error:
+                raise self.error
+            return self.response
+
+    async def check(client):
+        return await main.robots_allowed(
+            client,
+            "https://example.com/private",
+            "WebsiteContactExtractor/1.0",
+            {},
+        )
+
+    # HTTP 200: enforce the published Disallow rule.
+    assert not asyncio.run(
+        check(FakeClient(FakeResponse(200, "User-agent: *\nDisallow: /")))
+    )
+
+    # HTTP 404: no robots.txt published, so crawling is allowed.
+    assert asyncio.run(check(FakeClient(FakeResponse(404))))
+
+    # HTTP 403 and 500: fail closed.
+    assert not asyncio.run(check(FakeClient(FakeResponse(403))))
+    assert not asyncio.run(check(FakeClient(FakeResponse(500))))
+
+    # Network failure: fail closed.
+    assert not asyncio.run(
+        check(FakeClient(error=main.httpx.ConnectError("Network error")))
+    )

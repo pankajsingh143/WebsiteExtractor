@@ -6,6 +6,10 @@ from urllib.parse import urlparse, urljoin
 from urllib.robotparser import RobotFileParser
 from src.enricher import Enricher
 from src.providers.base import EnrichmentRequest
+from src.input_contract import (
+    resolve_input_mode,
+    validate_enrichment_config,
+)
 
 REGIONAL_PATH_PREFIXES = {
     "us",
@@ -90,22 +94,35 @@ def validate_public_host(url: str) -> None:
 
 
 async def robots_allowed(client, url, user_agent, cache):
+    """Check robots.txt and fail closed when its rules cannot be verified."""
+
     parsed = urlparse(url)
     robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
+
     if robots_url not in cache:
         parser = RobotFileParser()
         parser.set_url(robots_url)
+
         try:
             response = await client.get(robots_url)
-            if response.status_code < 400:
-                parser.parse(response.text.splitlines())
-            else:
-                # If robots.txt is unavailable, treat it as no published rules.
+
+            if response.status_code == 404:
+                # No robots.txt file published.
                 parser.parse(["User-agent: *", "Allow: /"])
+
+            elif response.status_code == 200:
+                parser.parse(response.text.splitlines())
+
+            else:
+                # Unknown, restricted or unavailable robots policy.
+                parser.parse(["User-agent: *", "Disallow: /"])
+
         except httpx.HTTPError:
-            # Fail closed when robots.txt cannot be checked.
+            # Cannot verify robots policy: do not crawl.
             parser.parse(["User-agent: *", "Disallow: /"])
+
         cache[robots_url] = parser
+
     return cache[robots_url].can_fetch(user_agent, url)
 
 
@@ -169,17 +186,30 @@ async def main():
         actor_input = await Actor.get_input()
 
         actor_input = actor_input or {}
+
+        # Resolve and validate the execution contract before starting the crawl.
+        input_mode = resolve_input_mode(actor_input)
+        validate_enrichment_config(actor_input)
+
+        if input_mode == "integration":
+            raise ValueError(
+                "Integration mode is not available yet. "
+                "Upstream dataset reading will be supported in a subsequent release."
+            )
+
         start_urls = actor_input.get("startUrls") or []
 
+        Actor.log.info("Execution mode: %s", input_mode)
         Actor.log.info("Number of start URLs: %s", len(start_urls))
+
         max_pages = max(1, min(int(actor_input.get("maxPages", 10)), 30))
         timeout = max(5, min(int(actor_input.get("requestTimeoutSecs", 20)), 60))
-        respect_robots = actor_input.get("respectRobotsTxt", True)
         enable_enrichment = actor_input.get("enableEnrichment", False)
         llm_api_url = actor_input.get("llmApiUrl", "")
         llm_api_key = actor_input.get("llmApiKey")
         llm_model = actor_input.get("llmModel", "")
         llm_timeout = actor_input.get("llmTimeoutSecs", 60)
+        respect_robots = True
         user_agent = actor_input.get(
             "userAgent", "WebsiteContactExtractor/1.0 (+https://apify.com)"
         )

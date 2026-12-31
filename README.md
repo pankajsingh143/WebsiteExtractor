@@ -19,31 +19,87 @@ All discovered contacts are collected from publicly accessible website content.
 
 ## How to use
 
-### 1. Enter a website
+WebsiteExtractor defines two input modes: standalone and integration.
 
-Add the website you want to explore in the **Start URLs** field.
+### 1. Standalone mode
 
-For example:
+Use standalone mode to crawl websites directly.
 
-`https://example.com`
+Provide website URLs through the **Start URLs** field.
 
-### 2. Choose your crawl limit
+Example:
 
-Specify how many pages the Actor can visit for each starting website.
+```json
+{
+  "startUrls": [
+    { "url": "https://www.example.com" },
+    { "url": "https://www.example.org" }
+  ]
+}
+```
 
-- **Max pages:** Limits the number of pages crawled per website.
-- **Request timeout:** Controls how long the Actor waits for a page to respond.
-- **Respect robots.txt:** Allows the Actor to respect website crawling rules.
+### 2. Integration input contract
 
-If you're trying it for the first time, start with a small page limit.
+The integration contract supports identifying an upstream Apify dataset through `datasetId`.
 
-### 3. Run the Actor
+Example upstream dataset records:
 
-Click **Start** and the Actor will visit the starting page and prioritize relevant internal pages, such as contact, about, and other pages that may contain contact information.
+```json
+[
+  {
+    "url": "https://www.example.com",
+    "company": "Example Ltd",
+    "id": "source-record-001"
+  },
+  {
+    "url": "https://www.example.org",
+    "company": "Example Organisation",
+    "id": "source-record-002"
+  }
+]
+```
 
-### 4. Explore your results
+Integration configuration:
 
-Review the results in the Apify Dataset. You can see the information found on individual pages as well as a consolidated summary of unique contacts for each website.
+| Input | Description | Default |
+|---|---|---|
+| `datasetId` | Upstream Apify dataset ID | None |
+| `urlField` | Record field containing the website URL | `url` |
+| `maxInputRecords` | Maximum upstream records to accept | `100` |
+
+The input contract preserves the source record ID when available, original URL and normalized URL in its integration input model.
+
+**Current limitation:** The integration input contract is defined, but upstream dataset reading and execution are not yet implemented. This capability will be introduced in a subsequent release.
+
+### 3. Configure crawl settings
+
+Configure the following settings for standalone execution:
+
+- **Max pages:** Maximum pages visited per website.
+- **Request timeout:** Maximum time to wait for each website request.
+- **Enable AI enrichment:** Optionally enrich extracted business information using an OpenAI-compatible LLM endpoint.
+
+When AI enrichment is enabled, provide the LLM API URL and model. An API key is optional if your endpoint does not require authentication.
+
+### 4. Run the Actor
+
+For standalone mode, click **Start** to begin crawling.
+
+The Actor visits the starting page and prioritizes relevant internal pages, such as Contact and About pages.
+
+### 5. Explore your results
+
+Review the results in the Apify Dataset. You can inspect information discovered on individual pages and the consolidated contact summary.
+
+### Input validation
+
+Only one input mode can be selected at a time:
+
+- Provide `startUrls` for standalone mode.
+- Provide `datasetId` for integration mode.
+- Providing both or neither results in a validation error.
+
+WebsiteExtractor always enforces robots.txt rules and applies its existing URL safety checks. It does not provide a customer-configurable robots.txt bypass.
 
 ---
 
