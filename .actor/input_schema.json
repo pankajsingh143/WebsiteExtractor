@@ -1,31 +1,47 @@
+
 {
   "title": "Website Contact Extractor input",
   "type": "object",
   "schemaVersion": 1,
   "properties": {
     "startUrls": {
-      "title": "Website URLs",
+      "title": "Website URLs (Standalone mode)",
       "type": "array",
-      "description": "One or more website URLs you are authorized to crawl.",
+      "description": "Provide website URLs for standalone execution. Leave empty when using datasetId.",
       "editor": "requestListSources",
       "items": {
         "type": "object",
-        "required": [
-          "url"
-        ],
+        "required": ["url"],
         "properties": {
           "url": {
             "type": "string",
             "title": "URL",
-            "description": "Website URL to start crawling"
+            "description": "Website URL to start crawling."
           }
         }
-      },
-      "prefill": [
-        {
-          "url": "https://python.org/"
-        }
-      ]
+      }
+    },
+    "datasetId": {
+      "title": "Upstream Dataset ID (Integration mode)",
+      "type": "string",
+      "description": "Apify dataset ID containing upstream website records. Use instead of startUrls.",
+      "editor": "textfield"
+    },
+    "urlField": {
+      "title": "URL field in upstream records",
+      "type": "string",
+      "description": "Field name containing the website URL in each upstream dataset record.",
+      "editor": "textfield",
+      "default": "url"
+    },
+    "maxInputRecords": {
+      "title": "Maximum upstream records",
+      "type": "integer",
+      "description": "Maximum number of records to process from the upstream dataset.",
+      "editor": "number",
+      "default": 100,
+      "minimum": 1,
+      "maximum": 1000
     },
     "maxPages": {
       "title": "Maximum pages per website",
@@ -36,40 +52,40 @@
       "minimum": 1,
       "maximum": 30
     },
-   "enableEnrichment": {
-        "title": "Enable AI enrichment",
-        "type": "boolean",
-        "description": "Optional AI enrichment using your own OpenAI-compatible LLM endpoint. Disabled by default.",
-        "editor": "checkbox",
-        "default": false
+    "enableEnrichment": {
+      "title": "Enable AI enrichment",
+      "type": "boolean",
+      "description": "Optional AI enrichment. Requires an OpenAI-compatible LLM API URL and model when enabled.",
+      "editor": "checkbox",
+      "default": false
     },
     "llmApiUrl": {
-        "title": "LLM API URL",
-        "type": "string",
-        "description": "Complete API endpoint URL, e.g. https://api.openai.com/v1/chat/completions. Required when AI enrichment is enabled.",
-        "editor": "textfield"
+      "title": "LLM API URL",
+      "type": "string",
+      "description": "Complete OpenAI-compatible API endpoint URL. Required when AI enrichment is enabled.",
+      "editor": "textfield"
     },
     "llmApiKey": {
-        "title": "LLM API Key",
-        "type": "string",
-        "description": "Your LLM API key. Leave empty if your endpoint does not require authentication.",
-        "editor": "textfield",
-        "isSecret": true
+      "title": "LLM API Key",
+      "type": "string",
+      "description": "API key for your LLM endpoint. Optional if the endpoint does not require authentication.",
+      "editor": "textfield",
+      "isSecret": true
     },
     "llmModel": {
-        "title": "LLM Model",
-        "type": "string",
-        "description": "Model identifier accepted by your endpoint. Required when AI enrichment is enabled.",
-        "editor": "textfield"
+      "title": "LLM Model",
+      "type": "string",
+      "description": "Model identifier accepted by your endpoint. Required when AI enrichment is enabled.",
+      "editor": "textfield"
     },
     "llmTimeoutSecs": {
-        "title": "LLM Request Timeout (seconds)",
-        "type": "integer",
-        "description": "Maximum time to wait for an LLM response.",
-        "editor": "number",
-        "default": 60,
-        "minimum": 10,
-        "maximum": 300
+      "title": "LLM Request Timeout (seconds)",
+      "type": "integer",
+      "description": "Maximum time to wait for an LLM response.",
+      "editor": "number",
+      "default": 60,
+      "minimum": 10,
+      "maximum": 300
     },
     "requestTimeoutSecs": {
       "title": "Request timeout (seconds)",
@@ -80,22 +96,12 @@
       "minimum": 5,
       "maximum": 60
     },
-    "respectRobotsTxt": {
-      "title": "Respect robots.txt",
-      "type": "boolean",
-      "description": "Whether to honor robots.txt rules before crawling pages.",
-      "editor": "checkbox",
-      "default": true
-    },
     "userAgent": {
       "title": "User-Agent",
       "type": "string",
-      "description": "User-Agent header sent with website requests.",
+      "description": "Identifies WebsiteExtractor when making website requests.",
       "editor": "textfield",
       "default": "WebsiteContactExtractor/1.0 (+https://apify.com)"
     }
-  },
-  "required": [
-    "startUrls"
-  ]
+  }
 }
